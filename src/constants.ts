@@ -2,8 +2,9 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Preferences } from '@capacitor/preferences';
+import { STORAGE_KEYS } from '@core/storageKeys';
 
-export const OTA_VERSION = '1.0.268';
+export const OTA_VERSION = '1.0.269';
 export const APK_VERSION = '1.0.93';
 export const CLOUDFLARE_AUTH_URL = 'https://entersave-auth.admin-a.workers.dev';
 export const CLOUDFLARE_ATTENDANCE_URL = 'https://entersave-attendance.admin-a.workers.dev';
@@ -65,43 +66,84 @@ export const getRunningOtaVersion = async (): Promise<string> => {
  */
 export const setRunningOtaVersion = async (version: string): Promise<void> => {
   const cleanVer = version.trim();
-  localStorage.setItem("last_installed_ota_version", cleanVer);
+  localStorage.setItem(STORAGE_KEYS.PREFS.OTA_INSTALLED_VERSION, cleanVer);
   try {
-    await Preferences.set({ key: "active_ota_version", value: cleanVer });
+    await Preferences.set({ key: STORAGE_KEYS.PREFS.OTA_ACTIVE_VERSION, value: cleanVer });
   } catch (e) {}
+};
+
+/**
+ * التحقق من أن نص إصدار الـ APK يمثل رقم إصدار أصلي حقيقي (وليس UNKNOWN أو web أو فارغ)
+ */
+export const isValidNativeApkVersion = (ver?: string | null): boolean => {
+  if (!ver) return false;
+  const clean = String(ver).trim();
+  if (!clean || clean === 'UNKNOWN' || clean.toLowerCase() === 'web') {
+    return false;
+  }
+  return /^\d+(?:\.\d+)+$/.test(clean);
 };
 
 /**
  * دالة جلب إصدار الـ APK الحقيقي المعزول من نظام الهواتف مباشرة.
  * ⚠️ هذه الدالة لا تعتمد على أي قيمة محفوظة أو ثابت في الكود.
- * المصدر الوحيد هو Android PackageManager عبر App.getInfo().
- * هذا يمنع تماماً أي رفع وهمي للإصدار عند تحديثات OTA.
+ * المصادر: Android PackageManager عبر App.getInfo() مع احتياطي مستقل عبر CapacitorUpdater.current().native.
+ * هذا يمنع تماماً أي رفع وهمي للإصدار عند تحديثات OTA أو ضياعه بسبب فشل مؤقت لجسر واحد.
  */
 export const getNativeApkVersion = async (): Promise<string> => {
   if (!Capacitor.isNativePlatform()) {
     return "web";
   }
 
-  // محاولة 3 مرات لجلب الإصدار الحقيقي من نظام Android
+  // محاولة 3 مرات عبر مصدرين أصليين مستقلين (App.getInfo ثم CapacitorUpdater.current().native)
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const info = await App.getInfo();
-      if (info && info.version && info.version.trim() !== '') {
+      if (info && isValidNativeApkVersion(info.version)) {
         const realNativeVer = info.version.trim();
         console.log(`[APK Version] ✅ Native version from PackageManager: ${realNativeVer} (attempt ${attempt})`);
         return realNativeVer;
       }
     } catch (e) {
-      console.warn(`[APK Version] ⚠️ Attempt ${attempt}/3 failed to get native version:`, e);
-      if (attempt < 3) {
-        await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+      console.warn(`[APK Version] ⚠️ App.getInfo attempt ${attempt}/3 failed:`, e);
+    }
+
+    try {
+      const currentBundle = await CapacitorUpdater.current();
+      const nativeVer = currentBundle?.native;
+      if (isValidNativeApkVersion(nativeVer)) {
+        const cleanNativeVer = String(nativeVer).trim();
+        console.log(`[APK Version] ✅ Native version from CapacitorUpdater.native: ${cleanNativeVer} (attempt ${attempt})`);
+        return cleanNativeVer;
       }
+    } catch (e) {
+      console.warn(`[APK Version] ⚠️ CapacitorUpdater.current attempt ${attempt}/3 failed:`, e);
+    }
+
+    if (attempt < 3) {
+      await new Promise(resolve => setTimeout(resolve, 500 * attempt));
     }
   }
 
   // جميع المحاولات فشلت — نُرجع UNKNOWN بدل أي قيمة محفوظة قد تكون وهمية
-  console.error("[APK Version] ❌ All 3 attempts failed. Reporting UNKNOWN.");
+  console.error("[APK Version] ❌ All 3 attempts failed on both native bridges. Reporting UNKNOWN.");
   return "UNKNOWN";
+};
+
+/**
+ * جلب رقم البناء الداخلي (Android versionCode) المباشر من PackageManager للتحقق المزدوج.
+ */
+export const getNativeApkBuild = async (): Promise<string | null> => {
+  if (!Capacitor.isNativePlatform()) {
+    return null;
+  }
+  try {
+    const info = await App.getInfo();
+    const buildStr = info?.build ? String(info.build).trim() : '';
+    return /^\d+$/.test(buildStr) ? buildStr : null;
+  } catch {
+    return null;
+  }
 };
 
 // ── أدوار المستخدمين ──────────────────────────────────────────────────────────
@@ -181,4 +223,44 @@ export const getPrimaryJobTitle = (subJob: string): string => {
     return 'مساح';
   }
   return clean;
+};
+// القيمة المعيارية الموحدة للموظف بدون معدة
+export const NO_MACHINE_VALUE = '';
+
+/**
+ * فحص معياري لخلو المعدة (يدعم الفراغ والنص المعياري 'لا يوجد معدة')
+ */
+export const isNoMachine = (val?: string | null): boolean => {
+  if (!val) return true;
+  const clean = String(val).trim();
+  return !clean || clean === NO_MACHINE_VALUE || clean === 'لا يوجد معدة' || clean === 'لا توجد معدة' || clean === '---' || clean === 'لا يوجد';
+};
+
+export const MIN_SUPPORTED_CHROME_MAJOR = 66;
+export const MIN_RECOMMENDED_CHROME_MAJOR = 80;
+
+export interface WebViewInfo {
+  version: string;
+  major: number | null;
+  isLegacyCritical: boolean;
+  isOutdated: boolean;
+}
+
+/**
+ * استخراج إصدار محرك Chrome / Android System WebView من navigator.userAgent لتوثيقه وتنبيه الأجهزة القديمة بلطف.
+ */
+export const getWebViewInfo = (ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): WebViewInfo => {
+  const match = String(ua || '').match(/\b(?:Chrome|CriOS)\/(\d+(?:\.\d+)*)/i);
+  if (!match || !match[1]) {
+    return { version: '', major: null, isLegacyCritical: false, isOutdated: false };
+  }
+  const version = match[1];
+  const majorNum = parseInt(version.split('.')[0], 10);
+  const major = Number.isFinite(majorNum) ? majorNum : null;
+  return {
+    version,
+    major,
+    isLegacyCritical: major !== null && major < MIN_SUPPORTED_CHROME_MAJOR,
+    isOutdated: major !== null && major < MIN_RECOMMENDED_CHROME_MAJOR,
+  };
 };
