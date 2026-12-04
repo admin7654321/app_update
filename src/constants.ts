@@ -4,7 +4,7 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Preferences } from '@capacitor/preferences';
 import { STORAGE_KEYS } from '@core/storageKeys';
 
-export const OTA_VERSION = '1.0.288';
+export const OTA_VERSION = '1.0.289';
 export const APK_VERSION = '1.0.94';
 export const CLOUDFLARE_AUTH_URL = 'https://entersave-auth.admin-a.workers.dev';
 export const CLOUDFLARE_ATTENDANCE_URL = 'https://entersave-attendance.admin-a.workers.dev';
@@ -31,32 +31,26 @@ export const isVerNewer = (a: string, b: string): boolean => {
 };
 
 /**
- * دالة جلب إصدار الـ OTA الحقيقي النشط حالياً في الجهاز:
- * 1. إذا كانت هناك حزمة OTA نشطة تم تنزيلها وكانت أحدث من OTA_VERSION — نأخذها.
- * 2. في جميع الحالات الأخرى (builtin أو حزمة قديمة أقل من OTA_VERSION) — نعيد OTA_VERSION.
- * هذا يمنع التنزيل الوهمي عند تثبيت APK جديد يحتوي على كود أحدث من حزمة OTA المحفوظة.
+ * قراءة رقم حزمة الـ OTA المعيّنة في CapacitorUpdater (قد تختلف عن الكود الشغال فعلياً إذا لم يكتمل الـ reload).
+ * تُستخدم فقط لاكتشاف الحزم المعلّقة على القرص وإعادة تشغيلها.
+ */
+export const getStagedOtaVersion = async (): Promise<string | null> => {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    const currentBundle = await CapacitorUpdater.current();
+    const rawVer = (currentBundle?.bundle?.version || currentBundle?.bundle?.id || '').trim();
+    if (rawVer && rawVer !== 'builtin' && rawVer !== 'public' && rawVer !== 'default') {
+      return rawVer;
+    }
+  } catch (e) {}
+  return null;
+};
+
+/**
+ * إرجاع إصدار الـ OTA الفعلي الذي ينفّذه كود الجافاسكربت حالياً.
+ * الاعتماد حصرياً على OTA_VERSION المدمج داخل الحزمة الشغالة يمنع الإبلاغ الكاذب إذا تعثّر إقلاع حزمة جديدة.
  */
 export const getRunningOtaVersion = async (): Promise<string> => {
-  if (Capacitor.isNativePlatform()) {
-    try {
-      const currentBundle = await CapacitorUpdater.current();
-      if (currentBundle && currentBundle.bundle) {
-        const rawVer = (currentBundle.bundle.version || currentBundle.bundle.id || '').trim();
-        // حزمة OTA نشطة تم تنزيلها وتثبيتها مسبقاً
-        if (rawVer && rawVer !== 'builtin' && rawVer !== 'public' && rawVer !== 'default') {
-          // ✅ إذا كانت الحزمة النشطة أحدث من OTA_VERSION المدمج في الـ APK → نأخذها
-          // ❌ إذا كانت الحزمة النشطة أقدم من OTA_VERSION → نتجاهلها ونعيد OTA_VERSION
-          //    (هذا يحدث عند تثبيت APK جديد فوق القديم ولا تزال حزمة OTA القديمة محفوظة)
-          if (isVerNewer(rawVer, OTA_VERSION)) {
-            return rawVer;
-          }
-          return OTA_VERSION;
-        }
-      }
-    } catch (e) {}
-  }
-
-  // الحزمة المدمجة داخل الـ APK
   return OTA_VERSION;
 };
 
