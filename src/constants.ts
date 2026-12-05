@@ -4,7 +4,7 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Preferences } from '@capacitor/preferences';
 import { STORAGE_KEYS } from '@core/storageKeys';
 
-export const OTA_VERSION = '1.0.290';
+export const OTA_VERSION = '1.0.291';
 export const APK_VERSION = '1.0.94';
 export const CLOUDFLARE_AUTH_URL = 'https://entersave-auth.admin-a.workers.dev';
 export const CLOUDFLARE_ATTENDANCE_URL = 'https://entersave-attendance.admin-a.workers.dev';
@@ -31,14 +31,14 @@ export const isVerNewer = (a: string, b: string): boolean => {
 };
 
 /**
- * قراءة رقم حزمة الـ OTA المعيّنة في CapacitorUpdater (قد تختلف عن الكود الشغال فعلياً إذا لم يكتمل الـ reload).
- * تُستخدم فقط لاكتشاف الحزم المعلّقة على القرص وإعادة تشغيلها.
+ * قراءة رقم الحزمة المجهّزة مسبقاً (next) والتي لم تُفعَّل بعد في CapacitorUpdater.
+ * لا تُعاد الحزمة النشطة حالياً لأن إعادة إقلاعها لا تغيّر الكود الشغال وتسبب حلقة إعادة تحميل.
  */
 export const getStagedOtaVersion = async (): Promise<string | null> => {
   if (!Capacitor.isNativePlatform()) return null;
   try {
-    const currentBundle = await CapacitorUpdater.current();
-    const rawVer = (currentBundle?.bundle?.version || currentBundle?.bundle?.id || '').trim();
+    const nextBundle = await CapacitorUpdater.getNextBundle();
+    const rawVer = (nextBundle?.version || nextBundle?.id || '').trim();
     if (rawVer && rawVer !== 'builtin' && rawVer !== 'public' && rawVer !== 'default') {
       return rawVer;
     }
