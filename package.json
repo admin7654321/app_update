@@ -1,7 +1,7 @@
 {
   "name": "raed-app",
   "private": true,
-  "version": "1.0.294",
+  "version": "1.0.295",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,7 +14,6 @@
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.3.0",
     "@capacitor-community/file-opener": "^8.0.0",
-    "@capacitor-mlkit/barcode-scanning": "^8.2.2",
     "@capacitor/android": "^8.0.1",
     "@capacitor/app": "^8.0.0",
     "@capacitor/browser": "^8.0.2",
