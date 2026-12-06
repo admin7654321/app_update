@@ -4,8 +4,8 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Preferences } from '@capacitor/preferences';
 import { STORAGE_KEYS } from '@core/storageKeys';
 
-export const OTA_VERSION = '1.0.306';
-export const APK_VERSION = '1.0.98';
+export const OTA_VERSION = '1.0.307';
+export const APK_VERSION = '1.0.99';
 export const CLOUDFLARE_AUTH_URL = 'https://entersave-auth.admin-a.workers.dev';
 export const CLOUDFLARE_ATTENDANCE_URL = 'https://entersave-attendance.admin-a.workers.dev';
 
