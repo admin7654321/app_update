@@ -1,12 +1,12 @@
 {
   "name": "raed-app",
   "private": true,
-  "version": "1.0.327",
+  "version": "1.0.328",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build && npm run obfuscate",
-    "obfuscate": "javascript-obfuscator dist/assets --output dist/assets --compact true --string-array false",
+    "obfuscate": "node --input-type=module -e \"import fs from 'node:fs';import path from 'node:path';import {execSync} from 'node:child_process';const d='dist/assets',t='dist/.vendor_tmp';fs.mkdirSync(t,{recursive:true});for(const f of fs.readdirSync(d))if(f.includes('-vendor-')&&f.endsWith('.js'))fs.renameSync(path.join(d,f),path.join(t,f));try{execSync('npx javascript-obfuscator dist/assets --output dist/assets --compact true --string-array false',{stdio:'inherit'});}finally{for(const f of fs.readdirSync(t))fs.renameSync(path.join(t,f),path.join(d,f));fs.rmSync(t,{recursive:true,force:true});}\"",
     "preview": "vite preview",
     "test": "vitest",
     "test:run": "vitest run"
